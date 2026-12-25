@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#05020d">
+<title>霓虹卡丁 NEON KART · 赛博朋克 3D 卡丁车对战</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2305020d'/%3E%3Cpath d='M8 38h48l-5 12H13z' fill='%2300ffd5'/%3E%3Ccircle cx='19' cy='47' r='6' fill='%23ff2fd6'/%3E%3Ccircle cx='45' cy='47' r='6' fill='%23ff2fd6'/%3E%3Cpath d='M17 34l8-14h14l8 14z' fill='%23ffe14a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="fx-overlay"></div>
+
+<!-- ============ HUD ============ -->
+<div id="hud" class="hidden">
+  <div class="hud-tl">
+    <div class="hud-place">
+      <span id="hud-place">1</span><small>/<span id="hud-total">1</span></small>
+      <em>名次</em>
+    </div>
+    <div class="hud-time"><span id="hud-time">0.00</span><small>秒</small></div>
+    <div class="hud-bar-wrap">
+      <div class="hud-bar"><div id="hud-progress-fill"></div></div>
+      <div class="hud-bar-cap"><span>起点</span><span>终点</span></div>
+    </div>
+  </div>
+
+  <div class="hud-tr">
+    <div class="hud-track"><span id="hud-trackname">—</span><small id="hud-tracken"></small></div>
+    <div class="hud-room"><span id="hud-code"></span><span id="hud-ping"></span></div>
+    <button id="hud-auto" class="auto-thr" type="button" aria-pressed="false" title="自动油门（快捷键 T）">
+      <i></i><span>自动油门</span><b>OFF</b>
+    </button>
+    <div id="hud-players" class="hud-players"></div>
+  </div>
+
+  <div class="hud-bc">
+    <div class="speedo">
+      <div class="speedo-num"><span id="hud-speed">0</span><small>KM/H</small></div>
+      <div class="speed-bar"><div id="hud-speed-fill"></div></div>
+      <div class="gauge-row">
+        <div class="gauge"><span class="gauge-label nitro">N₂O</span><div class="gauge-bar"><div id="hud-nitro-fill"></div></div></div>
+        <div class="gauge"><span class="gauge-label drift">DRIFT</span><div class="gauge-bar"><div id="hud-drift-fill"></div></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="hud-br">
+    <div class="minimap-wrap">
+      <canvas id="minimap" width="220" height="220"></canvas>
+      <div class="minimap-label">TRACK MAP</div>
+    </div>
+  </div>
+
+  <div class="hud-msg" id="hud-msg"></div>
+  <div class="hud-hint" id="hud-hint">空格 漂移 · Shift 氮气 · T 自动油门</div>
+  <div class="hud-finish hidden" id="hud-finish"><span>FINISH</span><small id="hud-finish-time"></small></div>
+</div>
+
+<!-- ============ 倒计时 ============ -->
+<div id="countdown" class="hidden">
+  <div class="cd-label" id="cd-label">READY</div>
+  <div class="cd-sub" id="cd-sub">随机赛道生成完毕</div>
+</div>
+
+<div id="toasts"></div>
+
+<!-- ============ 主菜单 ============ -->
+<section id="menu" class="screen">
+  <div class="menu-wrap">
+    <header class="brand">
+      <div class="brand-kicker">CYBERPUNK · P2P ROOM RACING · MAX 4 PLAYERS</div>
+      <h1>霓虹卡丁<span>NEON KART</span></h1>
+      <p class="brand-sub">每局赛道随机分断组合 · 房间制 4 人竞技 · 内嵌数据库 · 内嵌页面</p>
+    </header>
+
+    <div class="menu-grid">
+      <div class="panel menu-main">
+        <div class="panel-title"><span>车手登录</span><em>PILOT</em></div>
+        <label class="field">
+          <span>车手代号</span>
+          <input id="name-input" maxlength="12" placeholder="输入昵称" autocomplete="off" spellcheck="false">
+        </label>
+
+        <div class="btn-row">
+          <button id="btn-solo" class="btn primary wide">
+            <b>单人计时挑战</b><small>SOLO TIME ATTACK · 随机赛道</small>
+          </button>
+        </div>
+
+        <div class="split-title"><span>多人对战</span><i></i></div>
+
+        <div class="btn-row two">
+          <button id="btn-create" class="btn magenta">
+            <b>创建房间</b><small>CREATE ROOM</small>
+          </button>
+          <div class="join-box">
+            <input id="code-input" maxlength="4" placeholder="房间码" autocomplete="off" spellcheck="false">
+            <button id="btn-join" class="btn">
+              <b>加入</b><small>JOIN</small>
+            </button>
+          </div>
+        </div>
+
+        <div id="menu-msg" class="msg"></div>
+
+        <button id="menu-auto" class="auto-thr big" type="button" aria-pressed="false">
+          <i></i><span>自动油门</span><em>开启后自动按住油门，你只管方向；刹车时自动收油</em><b>OFF</b>
+        </button>
+
+        <div class="help">
+          <span><kbd>W</kbd><kbd>↑</kbd> 油门</span>
+          <span><kbd>S</kbd><kbd>↓</kbd> 刹车 / 倒车</span>
+          <span><kbd>A</kbd><kbd>D</kbd><kbd>←</kbd><kbd>→</kbd> 转向</span>
+          <span><kbd>空格</kbd> 漂移（松开小喷）</span>
+          <span><kbd>Shift</kbd> 氮气加速</span>
+          <span><kbd>T</kbd> 自动油门开关</span>
+        </div>
+      </div>
+
+      <div class="panel menu-board">
+        <div class="panel-title"><span>最快圈速榜</span><em>LEADERBOARD</em></div>
+        <div id="board-top" class="board-list"></div>
+        <div class="panel-title sub"><span>最近比赛</span><em>RECENT RACES</em></div>
+        <div id="board-recent" class="recent-list"></div>
+        <div id="board-stats" class="stats-row"></div>
+      </div>
+    </div>
+    <div class="menu-foot">
+      <span id="menu-foot-text">SYSTEM ONLINE</span>
+      <span>GO + three.js + bbolt · 单文件二进制</span>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 房间大厅 ============ -->
+<section id="lobby" class="screen hidden">
+  <div class="lobby-wrap">
+    <div class="panel lobby-panel">
+      <div class="lobby-head">
+        <div>
+          <div class="brand-kicker">ROOM CODE · 房间码</div>
+          <div class="room-code" id="lobby-code">----</div>
+        </div>
+        <div class="lobby-head-right">
+          <div class="lobby-state" id="lobby-state">等待车手加入</div>
+          <button id="btn-copy" class="btn small">复制房间码</button>
+        </div>
+      </div>
+
+      <div class="seats" id="lobby-seats"></div>
+
+      <div class="lobby-foot">
+        <div class="lobby-hint" id="lobby-hint">把房间码发给好友，最多 4 人同场竞技</div>
+        <div class="btn-row">
+          <button id="btn-leave" class="btn small">离开房间</button>
+          <button id="btn-start" class="btn primary" disabled>
+            <b>开始比赛</b><small>START · RANDOM TRACK</small>
+          </button>
+        </div>
+      </div>
+      <div class="lobby-wait hidden" id="lobby-wait">等待房主开始比赛…</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 结算 ============ -->
+<section id="result" class="screen hidden">
+  <div class="result-wrap">
+    <div class="panel result-panel">
+      <div class="result-head">
+        <div class="brand-kicker" id="result-kicker">RACE COMPLETE</div>
+        <h2 id="result-title">比赛结算</h2>
+        <div class="result-track" id="result-track"></div>
+      </div>
+      <div id="result-list" class="result-list"></div>
+      <div class="result-foot">
+        <div class="result-hint" id="result-hint"></div>
+        <div class="btn-row">
+          <button id="btn-result-menu" class="btn small">返回主菜单</button>
+          <button id="btn-again" class="btn primary">
+            <b>再来一局</b><small>NEW RANDOM TRACK</small>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 触控 ============ -->
+<div id="touch" class="hidden">
+  <div class="touch-left">
+    <button data-key="left" class="tbtn">◀</button>
+    <button data-key="right" class="tbtn">▶</button>
+  </div>
+  <div class="touch-right">
+    <div class="touch-col">
+      <button data-key="nitro" class="tbtn sm nitro">N₂O</button>
+      <button data-key="brake" class="tbtn sm">刹车</button>
+    </div>
+    <div class="touch-col">
+      <button data-key="drift" class="tbtn md">漂移</button>
+      <button data-key="throttle" class="tbtn lg">油门</button>
+    </div>
+  </div>
+</div>
+
+<div id="loading" class="hidden">
+  <div class="spinner"></div>
+  <div id="loading-text">正在生成赛道…</div>
+</div>
+<div id="fatal" class="hidden"></div>
+
+<!-- ============ 强制横屏遮罩（触屏竖屏时显示） ============ -->
+<div id="rotate-screen">
+  <div class="rot-inner">
+    <svg class="rot-phone" viewBox="0 0 64 96" xmlns="http://www.w3.org/2000/svg">
+      <rect x="10" y="4" width="44" height="88" rx="7" fill="none" stroke="currentColor" stroke-width="3"/>
+      <rect x="16" y="12" width="32" height="66" rx="3" fill="currentColor" opacity=".12"/>
+      <circle cx="32" cy="85" r="3" fill="currentColor"/>
+    </svg>
+    <svg class="rot-arrow" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+      <path d="M14 30a22 22 0 0 1 37-9" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+      <path d="M51 12v12H39" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div class="rot-title">请旋转设备至横屏</div>
+    <div class="rot-sub">ROTATE YOUR DEVICE · LANDSCAPE MODE</div>
+  </div>
+</div>
+
+<script src="/vendor/three.min.js"></script>
+<script src="/vendor/CopyShader.js"></script>
+<script src="/vendor/LuminosityHighPassShader.js"></script>
+<script src="/vendor/Pass.js"></script>
+<script src="/vendor/RenderPass.js"></script>
+<script src="/vendor/ShaderPass.js"></script>
+<script src="/vendor/EffectComposer.js"></script>
+<script src="/vendor/UnrealBloomPass.js"></script>
+<script src="/game.js"></script>
+</body>
+</html>
